@@ -172,7 +172,7 @@ cp config.example.json .wechat-writer-config.json
 配置读取优先级：
 
 1. 用户本次明确指定
-2. 项目根目录 `.wechat-writer-config.json`
+2. 当前项目目录或 Skill 根目录 `.wechat-writer-config.json` / `config.local.json`
 3. `~/.config/wechat-writer/config.json`
 4. Skill 内置默认值
 
@@ -180,9 +180,9 @@ cp config.example.json .wechat-writer-config.json
 
 | 分类 | 字段 | 作用 |
 |------|------|------|
-| 作者 | `name`, `bio`, `signature`, `tone`, `fixed_cta`, `voice_samples` | 作者信息、签名、默认调性、固定 CTA 与个人风格参考样本 |
+| 作者 | `name`, `bio`, `signature`, `tone`, `fixed_cta`, `voice_samples` | 作者信息、文末签名档、默认调性、固定 CTA 与个人风格参考样本 |
 | 定位 | `primary_audience`, `content_pillars`, `reader_problems`, `avoid_topics` | 账号长期读者、栏目和选题边界 |
-| 公众号 | `app_id`, `app_secret`, `default_author`, `default_digest_source`, `need_open_comment`, `only_fans_can_comment` | 发布凭证、默认作者、摘要来源和评论设置 |
+| 公众号 | `app_id`, `app_secret`, `default_author`, `default_digest_source`, `default_thumb_media_id`, `need_open_comment`, `only_fans_can_comment` | 发布凭证、默认作者、摘要来源、默认封面永久素材 ID 和评论设置 |
 | 品牌 | `primary_color`, `secondary_color`, `html_theme`, `cover_style`, `use_orange_cat_ip` | 正文色板、HTML 主题（`warm`/`minimal`/`tech`）、封面兜底方向和正文 IP 设置 |
 | 输出 | `title_count`, `digest_min_length`, `digest_max_length`, `forward_copy_count`, `image_mode` | 标题、摘要、转发文案和图片模式 |
 | 表现 | `history_file`, `lookback_count` | 历史表现文件和回看数量 |
@@ -202,12 +202,13 @@ Markdown 首行必须是一级标题：
 运行：
 
 ```bash
+python3 tools/publish_to_wechat.py article.md --check
 python3 tools/publish_to_wechat.py article.md --html-only
 python3 tools/publish_to_wechat.py article.md --html-only --theme tech
 python3 tools/publish_to_wechat.py article.md --dry-run
 ```
 
-脚本会在 Markdown 同目录生成同名 `.html` 预览页（支持桌面 680px / 手机 375px 视图切换、字数统计与一键复制正文/标题/摘要）。转换时会移除“使用假设”“备选标题”“摘要”和“正文”包装标题，并截掉“转发文案”“发布前检查”“本次修改说明”及其后的交付信息，只保留可发布正文；非微信域名的外部链接默认自动转为文末编号脚注（可通过 `--no-link-footnotes` 关闭）。
+`--check` 会执行确定性成稿质量、去 AI 味、移动端排版与微信合规门控检查。`--html-only` 会在 Markdown 同目录生成同名 `.html` 预览页（支持桌面 680px / 手机 375px 视图切换、字数统计、完稿体检提示与一键复制正文/标题/摘要）。转换时会移除“使用假设”“备选标题”“摘要”“正文”包装标题与纯文字降级的 `> 【配图建议】` 指导块，并截掉“转发文案”“发布前检查”“本次修改说明”及其后的交付信息，只保留可发布正文；非微信域名的外部链接默认自动转为文末编号脚注（可通过 `--no-link-footnotes` 关闭）。
 
 转换器支持二/三/四级标题、粗体、斜体、删除线、行内代码、代码块、引用、列表、任务列表、图片、链接、分隔线，并对残留 Markdown 表格提供横向可滚兼容兜底（公众号手机阅读仍建议优先改为列表或配图）。
 
@@ -246,9 +247,10 @@ python3 tools/publish_to_wechat.py article.md --digest "公众号摘要"
 ```bash
 python3 tools/record_performance.py --latest --reads 1200 --shares 45 --favorites 60 --new-followers 18
 python3 tools/record_performance.py --list 5
+python3 tools/record_performance.py --summary
 ```
 
-记录保存在：
+同一篇文章多次录入 24h/72h 指标时会自动合并更新，避免重复样本；记录保存在：
 
 ```text
 ~/.local/share/wechat-writer/performance.jsonl
@@ -259,8 +261,8 @@ python3 tools/record_performance.py --list 5
 当前发布边界：
 
 - 只创建公众号草稿，不会自动群发或正式发布。
-- 本地正文图片会上传并替换为微信 CDN URL；远程图片保留原 URL，不会自动转存。
-- 封面参数可省略，但草稿会使用空白封面，需要在公众号后台补充。
+- 本地正文图片会上传并替换为微信 CDN URL；远程图片默认保留原 URL（微信草稿接口会过滤非微信域名外链图，可传 `--upload-remote-images` 自动安全转存）。
+- 封面参数可省略：未传 `--cover` 且未配 `default_thumb_media_id` 时，会自动生成极简暖白占位封面上传以避免微信 `40007` 报错，正式群发前请在公众号后台替换封面。
 - 每次只发布一篇文章，不支持批量发布。
 
 ## 安全
@@ -291,8 +293,9 @@ python3 tools/record_performance.py --list 5
 | [`references/wechat-publish.md`](./references/wechat-publish.md) | HTML 转换和公众号发布规则 |
 | [`tools/publish_to_wechat.py`](./tools/publish_to_wechat.py) | 无第三方依赖的 Markdown 转换、预检、图片压缩与发布脚本 |
 | [`tools/record_performance.py`](./tools/record_performance.py) | 无第三方依赖的发布表现录入与漏斗诊断脚本 |
-| [`tests/test_publish_to_wechat.py`](./tests/test_publish_to_wechat.py) | 发布脚本回归测试 |
+| [`tests/test_publish_to_wechat.py`](./tests/test_publish_to_wechat.py) | 发布脚本与成稿门控回归测试 |
 | [`tests/test_record_performance.py`](./tests/test_record_performance.py) | 发布表现复盘脚本回归测试 |
+| [`tests/test_skill_integrity.py`](./tests/test_skill_integrity.py) | Skill 元数据、全仓相对链接与示例成稿一致性测试 |
 | [`examples/demo-article.md`](./examples/demo-article.md) | 完整文章输出示例 |
 | [`config.example.json`](./config.example.json) | 配置模板 |
 

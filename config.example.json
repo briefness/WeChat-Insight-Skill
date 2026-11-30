@@ -18,6 +18,7 @@
     "app_secret": "",
     "default_author": "",
     "default_digest_source": "summary_section",
+    "default_thumb_media_id": "",
     "need_open_comment": true,
     "only_fans_can_comment": false
   },

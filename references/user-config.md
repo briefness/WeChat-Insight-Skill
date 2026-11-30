@@ -6,11 +6,11 @@
 
 按以下优先级查找配置文件，找到即停：
 
-1. **项目级配置**：当前项目根目录下的 `.wechat-writer-config.json`
+1. **项目级配置**：当前工作目录或 Skill 根目录下的 `.wechat-writer-config.json` / `config.local.json`
 2. **用户级配置**：用户主目录下的 `~/.config/wechat-writer/config.json`
 3. **Skill 内置默认值**：无配置文件时使用默认参数
 
-配置文件为私有文件，不应提交到版本控制。`.gitignore` 中已排除。
+配置文件与本地 `.env` / `.env.local` 为私有文件，不应提交到版本控制。`.gitignore` 中已排除。
 
 ## 配置项说明
 
@@ -42,8 +42,9 @@
 |------|------|--------|------|
 | `app_id` | string | `""` | 微信公众号 AppID（发布到草稿箱时必需） |
 | `app_secret` | string | `""` | 微信公众号 AppSecret（发布到草稿箱时必需，**严禁提交到公开仓库**） |
-| `default_author` | string | `""` | 草稿的默认作者名 |
+| `default_author` | string | `""` | 草稿的默认作者名；留空时自动回退读取 `author.name` |
 | `default_digest_source` | string | `"summary_section"` | 摘要来源：`summary_section` / `first_paragraph` / `manual`；手动模式必须传入 `--digest` |
+| `default_thumb_media_id` | string | `""` | 可选：已上传的微信永久图片素材 `media_id`，未传 `--cover` 时优先复用该封面 |
 | `need_open_comment` | boolean | `true` | 是否打开评论；默认核心目标包含互动，因此默认开启 |
 | `only_fans_can_comment` | boolean | `false` | 是否仅粉丝可评论 |
 

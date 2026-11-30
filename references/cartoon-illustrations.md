@@ -72,7 +72,7 @@ The cat must actively perform the core action of the scene, not stand decorative
 - 位置：第 X 节「XXX」段落之后
 - 主题：用一句话说清楚要传递的信息
 - 构图模式：左右对比 / 流程箭头 / 单场景 / 数据示意
-- 橘猫动作：橘猫在做什么（必须是执行动作）
+- 核心动作：开启橘猫 IP 时写橘猫执行的具体动作；关闭时写物件隐喻或简约人物动作
 - 画面描述：具体元素、道具、文字标注
 ```
 
@@ -82,7 +82,7 @@ The cat must actively perform the core action of the scene, not stand decorative
 
 生成前先读取 `references/design-system.md`，获取全局风格 token 和配色系统。叙事插图的专属风格词如下，叠加在全局 token 之后使用。
 
-> ⚠️ 实际生成 prompt 时，先将 `design-system.md` 全局视觉 Token 代码块的内容（从 `Hand-drawn aesthetic...` 行起）内联写入，**不要复制 `[GLOBAL STYLE — ...]` 标识行**，再在其后追加以下插图专属风格词和 IP 描述：
+> ⚠️ 实际生成 prompt 时，先将 `design-system.md` 全局视觉 Token 代码块的内容（从 `Hand-drawn aesthetic...` 行起）内联写入，**不要复制 `[GLOBAL STYLE — ...]` 标识行**，再在其后追加以下插图专属风格词（若用户自定义了 `brand.primary_color` / `brand.secondary_color`，替换默认色号；若 `brand.use_orange_cat_ip` 为 `false`，省略 `Recurring IP character` 段）：
 
 ```text
 Illustration-specific style:
@@ -114,9 +114,7 @@ Prompt 按以下顺序拼接（使用时用具体内容填入，不要把中文�
 ## 生成后检查
 
 - 不读正文也能一眼看懂这张图在表达什么。
-- 橘猫是画面主角，在执行核心动作，不是站在旁边装饰。
-- 能用一句话说清橘猫代表谁、做什么、帮助理解什么。
-- 移除橘猫后，本图表达的动作、状态或对比会明显缺失；否则必须重构画面，不能删除橘猫后继续生成。
+- 开启 `brand.use_orange_cat_ip` 时：橘猫是画面主角且正在执行核心动作，能用一句话说清橘猫代表谁、做什么、帮助理解什么；移除橘猫后画面的核心动作或对比会明显缺失（否则必须重构画面，不能删猫了事）。关闭时：确认画面未误混入吉祥物。
 - 颜色明快，手机屏幕上对比度够用。
 - 线条有手绘抖动感，不是光滑的矢量线。
 - 画面有足够留白，不拥挤。

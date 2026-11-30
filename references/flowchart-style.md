@@ -227,7 +227,7 @@ Linear flowchart with [N] steps arranged horizontally (or vertically if N > 4):
 [步骤1描述] → [步骤2描述] → [步骤3描述] → [步骤N描述]
 Each step in a rounded rectangle node. Handwritten Chinese label inside each node.
 Brief annotation below each node in smaller text.
-# 必填：按上方「橘猫融入规则」补充橘猫在起点或终点节点内执行的具体动作
+# 开启 brand.use_orange_cat_ip（默认）时必填，关闭时跳过：按上方「橘猫融入规则」补充橘猫在起点或终点节点内执行的具体动作
 ```
 
 **示例：**
@@ -265,7 +265,7 @@ Diamond decision node "[判断条件]?"
   → 是 → "[结果A节点]"
   → 否 → "[结果B节点]"
 [继续描述后续分支]
-# 必填：按上方「橘猫融入规则」让橘猫在分支入口节点内手持选项执行决策动作
+# 开启 brand.use_orange_cat_ip（默认）时必填，关闭时跳过：让橘猫在分支入口节点内手持选项执行决策动作
 ```
 
 ---
@@ -287,7 +287,7 @@ System diagram with [N] components:
 [模块A描述] ←→ [模块B描述] → [模块C描述]
 Each component in a rounded rectangle. Arrow labels in small handwritten text.
 Group related components with a loose dashed boundary if needed.
-# 必填：提供明确的“用户入口”或“结果接收”节点，让橘猫在节点内提交请求或验收输出
+# 开启 brand.use_orange_cat_ip（默认）时必填，关闭时跳过：提供明确的“用户入口”或“结果接收”节点，让橘猫在节点内提交请求或验收输出
 ```
 
 ---
@@ -344,7 +344,7 @@ Concept: [用一句话描述要解释的原理或概念]
 Visual metaphor: [用什么具体比喻或意象来承载这个概念]
 Key elements to label: [需要标注的 2-4 个关键词，直接复用文章里的词]
 Layout: [描述图的大致构图，如「中心一个大元素，四周标注」或「左右对比」]
-# 必填：按上方「橘猫融入规则」让橘猫触发机制输入或验收输出结果
+# 开启 brand.use_orange_cat_ip（默认）时必填，关闭时跳过：按上方「橘猫融入规则」让橘猫触发机制输入或验收输出结果
 ```
 
 **示例：**
@@ -429,7 +429,7 @@ Right column items:
 - "[填入条目1]"
 - "[填入条目2]"
 
-# 必填：左右两列各放同一只小橘猫，用截然不同的肢体动作体现两种状态对比
+# 开启 brand.use_orange_cat_ip（默认）时必填，关闭时跳过：左右两列各放同一只小橘猫，用截然不同的肢体动作体现两种状态对比
 Generous whitespace above and below. Clean, minimal, no decorative noise.
 ```
 
@@ -505,7 +505,7 @@ Generous whitespace. Hand-drawn loose borders around each column.
 
 ### Step 3：写 Prompt 并生成
 
-套用对应模板，填入文章里的真实节点名称和标注。节点标注**直接复用文章里已有的词**，不另起新词；再追加橘猫的角色、动作、节点绑定、布局位置和移除测试描述。
+套用对应模板，填入文章里的真实节点名称和标注（若用户自定义了 `brand.primary_color` / `brand.secondary_color`，替换默认 `#F4845F` / `#FDE68A`）。节点标注**直接复用文章里已有的词**，不另起新词；当 `brand.use_orange_cat_ip` 为 `true`（默认）时，再追加橘猫的角色、动作、节点绑定、布局位置和移除测试描述。
 
 用当前环境可用的图片生成工具（如 `generate_image`）生成后，立即用 `![流程图：XXX](路径)` 嵌入正文对应位置。
 
@@ -514,8 +514,7 @@ Generous whitespace. Hand-drawn loose borders around each column.
 - [ ] 不读正文也能看懂这张图在说什么
 - [ ] 节点文字在手机屏幕上清晰可读（不小于正文字号）
 - [ ] 箭头方向明确，不产生歧义
-- [ ] 橘猫位于明确的节点或交互边界内，动作与节点标签直接对应
-- [ ] 移除橘猫后至少一个动作、状态或交互边界的表达会缺失
+- [ ] 开启 `brand.use_orange_cat_ip` 时：橘猫位于明确的节点或交互边界内，动作与节点标签直接对应，移除后至少一个动作、状态或交互边界缺失；关闭时确认未混入吉祥物
 - [ ] 配色统一，同图不超过 3 种颜色
 - [ ] 手绘感明显，不是光滑的矢量图或 PPT 截图风格
 - [ ] 留白充足，节点之间不拥挤
@@ -526,11 +525,11 @@ Generous whitespace. Hand-drawn loose borders around each column.
 
 ## 与橘猫插图的组合使用
 
-同一篇文章里，流程图和橘猫插图可以共存，但要分工明确：
+同一篇文章里，流程图和叙事插图可以共存，但要分工明确：
 
 | 图类型 | 作用 |
 |--------|------|
 | 流程图 | 解释结构、流程、关系——信息优先 |
-| 橘猫插图 | 传递情绪、比喻、场景——情感优先 |
+| 叙事插图 | 传递情绪、比喻、场景——情感优先 |
 
-**按功能决定怎么加橘猫，不决定加不加。** 每张 AI 生成正文图都必须让橘猫承担信息角色、执行与流程直接相关的动作，且移除后会损失至少一个节点、状态或交互边界的表达。检查不通过时重构图表，不能把猫作为背景或装饰来维持视觉 IP。
+**开启 `brand.use_orange_cat_ip`（默认）时，按功能决定怎么加橘猫，不决定加不加。** 每张 AI 生成正文图都必须让橘猫承担信息角色、执行与流程直接相关的动作，且移除后会损失至少一个节点、状态或交互边界的表达；检查不通过时重构图表，不能把猫作为背景或装饰。关闭 `brand.use_orange_cat_ip` 时，流程图与叙事插图均跳过橘猫 IP，仅保持同一手绘视觉系统。

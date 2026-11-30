@@ -38,14 +38,20 @@
 ### 方式一：命令行发布
 
 ```bash
-# 最简用法（需要先配置凭证）
+# 成稿质量、排版与合规确定性体检（落盘后交付前推荐执行）
+python3 tools/publish_to_wechat.py article.md --check
+
+# 最简用法（需要先配置凭证；未传 --cover 时自动生成空白占位封面上传，避免微信 40007 报错）
 python3 tools/publish_to_wechat.py article.md
 
-# 发布前本地预检（不调微信 API，校验标题/作者/摘要上限与图片存在性）
+# 发布前本地预检（不调微信 API，校验微信接口上限、图片存在性与成稿规则）
 python3 tools/publish_to_wechat.py article.md --cover cover.jpg --dry-run
 
-# 指定封面图与排版主题（warm / minimal / tech）
+# 指定封面图（或 --thumb-media-id 复用永久素材）与排版主题（warm / minimal / tech）
 python3 tools/publish_to_wechat.py article.md --cover cover.jpg --theme tech
+
+# 自动下载非微信图床的公网远程图片并转存至微信 CDN（含内网 SSRF 防护）
+python3 tools/publish_to_wechat.py article.md --cover cover.jpg --upload-remote-images
 
 # 指定配置文件
 python3 tools/publish_to_wechat.py article.md --config ~/.config/wechat-writer/config.json
@@ -71,12 +77,12 @@ python3 tools/publish_to_wechat.py "<Markdown 文件绝对路径>" --html-only
 ```bash
 export WECHAT_APP_ID="你的AppID"
 export WECHAT_APP_SECRET="你的AppSecret"
-python tools/publish_to_wechat.py article.md --cover cover.jpg
+python3 tools/publish_to_wechat.py article.md --cover cover.jpg
 ```
 
 ### 方式三：通过配置文件
 
-在项目根目录创建 `.wechat-writer-config.json`，或在 `~/.config/wechat-writer/config.json` 创建用户级配置：
+在项目根目录创建 `.wechat-writer-config.json`（或 `config.local.json`），或在 `~/.config/wechat-writer/config.json` 创建用户级配置：
 
 ```json
 {
@@ -92,7 +98,7 @@ python tools/publish_to_wechat.py article.md --cover cover.jpg
 然后直接运行：
 
 ```bash
-python tools/publish_to_wechat.py article.md
+python3 tools/publish_to_wechat.py article.md
 ```
 
 ## Markdown 格式要求
@@ -121,8 +127,8 @@ python tools/publish_to_wechat.py article.md
 - 使用 inline 样式，不依赖外部 CSS，粘贴/上传后样式不丢失
 - 支持三套内置零依赖主题：`warm`（默认暖橙）、`minimal`（极简黑白）、`tech`（深蓝科技），可通过 `--theme` 或 `brand.html_theme` 切换
 - 自动将非微信域名外链转为「文本`[1]` + 文末参考链接编号脚注」（公众号正文不支持外部超链接）；可用 `--no-link-footnotes` 关闭
-- 自动过滤“使用假设”“备选标题”“摘要”“正文”包装标题、转发文案、发布前检查和本次修改说明，不把交付信息混入公众号正文
-- `--html-only` 预览页支持 **桌面 680px / 手机 375px** 视图切换、字数与预计阅读时长显示，以及一键复制正文、标题和摘要
+- 自动过滤“使用假设”“备选标题”“摘要”“正文”包装标题、纯文字降级的 `> 【配图建议：...】` 内部指导块、转发文案、发布前检查和本次修改说明，不把交付信息或提示词混入公众号正文
+- `--html-only` 预览页支持 **桌面 680px / 手机 375px** 视图切换、字数与预计阅读时长显示、完稿体检状态卡片，以及一键复制正文、标题和摘要
 - 字体大小、行高、间距按移动端阅读优化
 - 代码块有背景色和圆角，引用块左侧有色块标识，图片居中显示、最大宽度自适应
 
@@ -168,11 +174,10 @@ python tools/publish_to_wechat.py article.md
 
 ## 能力边界
 
-- ✅ **支持**：创建草稿、上传封面图、Markdown 转公众号 HTML
-- ✅ **支持**：正文本地图片自动上传到素材库并替换为 CDN URL
+- ✅ **支持**：创建草稿、上传封面图（超过 2MB 自动尝试压缩；未提供时自动生成空白占位封面避免 `40007`）、Markdown 转公众号 HTML
+- ✅ **支持**：正文本地图片自动上传到素材库并替换为 CDN URL（加 `--upload-remote-images` 时可安全转存公网远程图片）
 - ❌ **不支持**：直接群发/发布（必须在公众号后台手动确认发布）
 - ❌ **不支持**：批量发布多篇
-- ❌ **不支持**：排版模板自定义（使用内置的移动端优化样式）
-- ❌ **不支持**：远程 URL 图片转存（远程图片保留原 URL）
+- ❌ **不支持**：复杂自定义 CSS 模板（内置 `warm` / `minimal` / `tech` 三套移动端优化主题）
 
 > 为什么不支持自动发布？微信公众号平台要求发布前必须有人工确认环节，这是平台规则，也是对内容负责。自动发布存在误发风险。

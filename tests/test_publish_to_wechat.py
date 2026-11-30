@@ -420,5 +420,204 @@ class PublishDefaultsTests(unittest.TestCase):
             api_cls.assert_not_called()
 
 
+    def test_auto_uploads_blank_placeholder_cover_when_no_cover_given(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            article_path = Path(tmp_dir) / "article.md"
+            article_path.write_text("# 无封面测试\n\n## 正文\n\n正文内容。\n", encoding="utf-8")
+            captured_png = []
+
+            def _fake_upload_cover(img_path):
+                captured_png.append(Path(img_path).read_bytes())
+                return "auto-blank-thumb-id"
+
+            api = MagicMock()
+            api.upload_cover_image.side_effect = _fake_upload_cover
+            api.create_draft.return_value = "draft-123"
+
+            with patch.object(publish_to_wechat, "WechatAPI", return_value=api), \
+                 patch.object(publish_to_wechat, "append_history"), \
+                 patch.dict(os.environ, {"WECHAT_APP_ID": "app-id", "WECHAT_APP_SECRET": "secret"}):
+                result = publish_to_wechat.publish_article(
+                    str(article_path),
+                    config={"author": {"name": "Fallback", "signature": "作者签名档"}},
+                )
+
+            draft_payload = api.create_draft.call_args.args[0][0]
+            self.assertEqual("auto-blank-thumb-id", draft_payload["thumb_media_id"])
+            self.assertEqual("Fallback", draft_payload["author"])
+            self.assertIn("作者签名档", draft_payload["content"])
+            self.assertFalse(result["has_cover"])
+            self.assertEqual(1, len(captured_png))
+            self.assertTrue(captured_png[0].startswith(b"\x89PNG\r\n\x1a\n"))
+
+    def test_reuses_configured_default_thumb_media_id_without_uploading(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            article_path = Path(tmp_dir) / "article.md"
+            article_path.write_text("# 复用封面测试\n\n## 正文\n\n正文内容。\n", encoding="utf-8")
+            api = MagicMock()
+            api.create_draft.return_value = "draft-456"
+
+            with patch.object(publish_to_wechat, "WechatAPI", return_value=api), \
+                 patch.object(publish_to_wechat, "append_history"), \
+                 patch.dict(os.environ, {"WECHAT_APP_ID": "app-id", "WECHAT_APP_SECRET": "secret"}):
+                result = publish_to_wechat.publish_article(
+                    str(article_path),
+                    config={"wechat": {"default_thumb_media_id": "preset-thumb-id"}},
+                )
+
+            api.upload_cover_image.assert_not_called()
+            draft_payload = api.create_draft.call_args.args[0][0]
+            self.assertEqual("preset-thumb-id", draft_payload["thumb_media_id"])
+            self.assertTrue(result["has_cover"])
+
+
+class HardeningAndAuditTests(unittest.TestCase):
+    def test_strips_image_suggestions_from_html_while_warning_in_dry_run(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            article_path = Path(tmp_dir) / "article.md"
+            article_path.write_text(
+                "# 配图降级测试\n\n## 正文\n\n第一段正文。\n\n"
+                "> 【配图建议：流程图；橘猫代表执行器；4:3】\n\n第二段正文。\n",
+                encoding="utf-8",
+            )
+            html = publish_to_wechat.md_to_wechat_html(article_path.read_text(encoding="utf-8"))
+            report = publish_to_wechat.publish_article(str(article_path), dry_run=True)
+
+            self.assertNotIn("配图建议", html)
+            self.assertNotIn("橘猫代表执行器", html)
+            self.assertIn("第一段正文", html)
+            self.assertIn("第二段正文", html)
+            self.assertTrue(any("配图建议" in w for w in report["validation"]["warnings"]))
+
+    def test_renders_sublists_parentheses_urls_code_whitespace_and_sanitizes_inputs(self):
+        markdown = """# 解析加固测试
+
+- 顶层条目
+  - 二级子条目
+
+1. 第一步
+  1. 子步骤
+
+计算 **2 * 3 = 6**，参考 [RAG (检索增强)](https://en.wikipedia.org/wiki/RAG_(AI)) 与 [危险链接](data:text/html,<script>1</script>)。
+
+```python
+def hello():
+    return 42
+```
+"""
+        html = publish_to_wechat.md_to_wechat_html(
+            markdown,
+            primary_color="#999999; background:red",
+            external_link_footnotes=True,
+        )
+
+        self.assertIn(">◦</span>二级子条目", html)
+        self.assertIn("padding-left: 2.4em;", html)
+        self.assertIn("<strong style=\"font-weight: bold; color: #F4845F;\">2 * 3 = 6</strong>", html)
+        self.assertIn("https://en.wikipedia.org/wiki/RAG_(AI)", html)
+        self.assertIn('href="#"', html)
+        self.assertNotIn("background:red", html)
+        self.assertIn("white-space: pre;", html)
+
+    def test_digest_strips_markdown_syntax_and_truncates_cleanly(self):
+        markdown = """# 标题
+
+## 正文
+
+把 **`publish_to_wechat.py`** 接入 [官方接口](https://mp.weixin.qq.com) 后，发布耗时明显缩短。接下来再验证长摘要在标点处优雅截断而不会劈成半截词。
+"""
+        digest = publish_to_wechat.extract_digest(markdown, max_len=46, source="first_paragraph")
+
+        self.assertNotIn("**", digest)
+        self.assertNotIn("`", digest)
+        self.assertNotIn("https://", digest)
+        self.assertLessEqual(len(digest), 46)
+        self.assertTrue(digest.endswith("…"))
+
+    def test_ssrf_guard_rejects_loopback_and_private_addresses(self):
+        with patch.object(
+            publish_to_wechat.socket,
+            "getaddrinfo",
+            return_value=[(2, 1, 6, "", ("127.0.0.1", 0))],
+        ):
+            self.assertFalse(publish_to_wechat._is_safe_public_url("http://localhost/a.png"))
+
+        with patch.object(
+            publish_to_wechat.socket,
+            "getaddrinfo",
+            return_value=[(2, 1, 6, "", ("10.0.0.8", 0))],
+        ):
+            self.assertFalse(publish_to_wechat._is_safe_public_url("https://internal.example/a.png"))
+
+        self.assertFalse(publish_to_wechat._is_safe_public_url("file:///etc/passwd"))
+
+    def test_audit_rejects_contract_and_safety_violations(self):
+        bad_md = """# 标题 A
+
+## 备选标题（3 个）
+
+1. **推荐：标题 B**
+2. 备选二
+3. 备选三
+
+## 摘要
+
+太短摘要。
+
+## 正文
+
+[GLOBAL STYLE — WeChat-Insight-Skill]
+
+这里有脚注[^1]，并且要求读者转发后解锁全文。
+
+## 资料来源
+
+- https://example.com
+"""
+        report = publish_to_wechat.audit_article(bad_md)
+        joined_errors = "\n".join(report["errors"])
+
+        self.assertIn("首行一级标题与备选“推荐”标题不一致", joined_errors)
+        self.assertIn("[GLOBAL STYLE", joined_errors)
+        self.assertIn("脚注语法", joined_errors)
+        self.assertIn("转发后解锁", joined_errors)
+        self.assertIn("资料来源", joined_errors)
+
+    def test_audit_flags_ai_cliches_em_dashes_antithesis_and_text_wall_while_masking_quotes(self):
+        noisy_md = """# 正常标题
+
+## 正文
+
+我们删掉了“值得注意的是”这类旧词。
+
+但正文还是写了综上所述——第一处——第二处——第三处——第四处。
+
+这不是甲，而是乙。这不仅是丙，更是丁。与其说是戊，不如说是己。
+
+---
+
+纯文字第一段。
+
+纯文字第二段。
+
+纯文字第三段。
+
+纯文字第四段。
+
+纯文字第五段。
+
+![配图](ok.png)
+"""
+        report = publish_to_wechat.audit_article(noisy_md)
+        joined_warnings = "\n".join(report["warnings"])
+
+        # 引号内的“值得注意的是”不应误报，未加引号的“综上所述”应命中
+        self.assertNotIn("值得注意的是", joined_warnings)
+        self.assertIn("综上所述", joined_warnings)
+        self.assertIn("破折号", joined_warnings)
+        self.assertIn("对立/递进", joined_warnings)
+        self.assertIn("连续纯文字达 5 段", joined_warnings)
+
+
 if __name__ == "__main__":
     unittest.main()

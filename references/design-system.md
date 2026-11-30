@@ -54,7 +54,7 @@ suitable for WeChat mobile reading.
 
 **使用原则：**
 - 单张图内不超过 3 种颜色（背景色不计）
-- 暖橙永远是视觉重心，浅黄永远是支撑，不要反过来
+- 暖橙永远是视觉重心，浅黄永远是支撑，不要反过来；若用户在配置中自定义了 `brand.primary_color` 或 `brand.secondary_color`，正文图片 prompt 用配置的十六进制色值替换默认 `#F4845F` / `#FDE68A`
 - 正文图片统一使用暖白底（`#FAFAF8`）；封面不受本色板约束
 
 ---
