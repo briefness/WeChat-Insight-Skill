@@ -65,19 +65,36 @@ HTML_THEMES = {
         'quote_bg': '#FFF7F3',
         'quote_bg_end': '#FFFAF8',
         'inline_code_color': '#d6336c',
+        'mark_bg': '#FEF3C7',
     },
     'minimal': {
         'accent': '#1a1a1a',
         'quote_bg': '#f7f7f7',
         'quote_bg_end': '#fafafa',
         'inline_code_color': '#333333',
+        'mark_bg': '#EAEAEA',
     },
     'tech': {
         'accent': '#2563EB',
         'quote_bg': '#EFF6FF',
         'quote_bg_end': '#F8FAFC',
         'inline_code_color': '#1D4ED8',
+        'mark_bg': '#DBEAFE',
     },
+    'editorial': {
+        'accent': '#0F766E',
+        'quote_bg': '#F0FDFA',
+        'quote_bg_end': '#F8FAFC',
+        'inline_code_color': '#115E59',
+        'mark_bg': '#CCFBF1',
+    },
+}
+
+_CALLOUT_STYLES = {
+    'TIP': ('实用建议', '#0F766E', '#F0FDFA', '#99F6E4'),
+    'IMPORTANT': ('核心判断', '#C2410C', '#FFF7ED', '#FED7AA'),
+    'WARNING': ('避坑提醒', '#B45309', '#FFFBEB', '#FDE68A'),
+    'NOTE': ('补充说明', '#1D4ED8', '#EFF6FF', '#BFDBFE'),
 }
 
 
@@ -154,6 +171,7 @@ def strip_inline_markdown(text: str) -> str:
     cleaned = re.sub(r'\*\*(.+?)\*\*', r'\1', cleaned)
     cleaned = re.sub(r'(?<!\*)\*([^*]+)\*(?!\*)', r'\1', cleaned)
     cleaned = re.sub(r'~~(.+?)~~', r'\1', cleaned)
+    cleaned = re.sub(r'==(.+?)==', r'\1', cleaned)
     for idx, code_txt in enumerate(code_stash):
         cleaned = cleaned.replace(f'\x00PLAINCODE{idx}\x00', code_txt)
     return re.sub(r'\s+', ' ', cleaned).strip()
@@ -259,7 +277,7 @@ def strip_delivery_metadata(body: str, strip_image_suggestions: bool = True) -> 
             break
 
         is_delivery_section = (
-            heading in ('使用假设', '摘要')
+            heading in ('使用假设', '摘要', '封面图', '封面')
             or heading.startswith('备选标题')
         )
         if is_delivery_section:
@@ -317,6 +335,7 @@ def md_to_wechat_html(
     quote_bg = theme_cfg['quote_bg']
     quote_bg_end = theme_cfg['quote_bg_end']
     inline_code_color = theme_cfg['inline_code_color']
+    mark_bg = theme_cfg.get('mark_bg', '#FEF3C7')
 
     _, body = extract_title_and_body(md_text)
     body = strip_delivery_metadata(body, strip_image_suggestions=True)
@@ -342,6 +361,14 @@ def md_to_wechat_html(
         segment = re.sub(
             r'~~(.+?)~~',
             lambda m: f'<del style="color: #888; text-decoration: line-through;">{m.group(1)}</del>',
+            segment
+        )
+        segment = re.sub(
+            r'==([^=\n]+)==',
+            lambda m: (
+                f'<mark style="background: {mark_bg}; color: #1f2937; '
+                f'padding: 1px 5px; border-radius: 3px;">{m.group(1)}</mark>'
+            ),
             segment
         )
         return segment
@@ -503,26 +530,52 @@ def md_to_wechat_html(
             )
             continue
 
-        # 引用块（兼容空引用行 `>`）
+        # 引用块与 GFM 语义提示卡（> [!TIP] / [!IMPORTANT] / [!WARNING] / [!NOTE]，微信安全 <section> 渲染）
         if line.startswith('> ') or line.strip() == '>':
             ol_counter[0] = 0
             ol_sub_counter[0] = 0
-            quote_lines = []
+            raw_quote_lines = []
             while i < len(lines) and (lines[i].startswith('> ') or lines[i].strip() == '>'):
                 raw = lines[i][2:].strip() if lines[i].startswith('> ') else ''
-                quote_lines.append(inline_format(raw) if raw else '')
+                raw_quote_lines.append(raw)
                 i += 1
-            # 保留引用块内的换行，不压成一行
-            quote_inner = '<br/>'.join(quote_lines)
-            html_parts.append(
-                f'<blockquote style="border-left: 5px solid {accent}; '
-                f'padding: 14px 18px; margin: 20px 0; '
-                f'background-color: {quote_bg}; '
-                f'background: linear-gradient(135deg, {quote_bg} 0%, {quote_bg_end} 100%); '
-                f'color: #555; border-radius: 0 8px 8px 0; '
-                f'font-size: 14.5px; line-height: 1.9;">'
-                f'{quote_inner}</blockquote>'
+
+            callout_match = (
+                re.fullmatch(r'\[!(TIP|IMPORTANT|WARNING|NOTE)\](?:\s+(.*))?', raw_quote_lines[0], re.IGNORECASE)
+                if raw_quote_lines else None
             )
+            if callout_match:
+                c_type = callout_match.group(1).upper()
+                c_label, c_color, c_bg, c_border = _CALLOUT_STYLES[c_type]
+                inline_first = (callout_match.group(2) or '').strip()
+                body_items = ([inline_first] if inline_first else []) + raw_quote_lines[1:]
+                # 去掉首尾空行
+                while body_items and not body_items[0]:
+                    body_items.pop(0)
+                while body_items and not body_items[-1]:
+                    body_items.pop()
+                card_inner = '<br/>'.join(inline_format(x) if x else '' for x in body_items)
+                html_parts.append(
+                    f'<section style="margin: 22px 0; padding: 14px 18px; '
+                    f'background: {c_bg}; border: 1px solid {c_border}; '
+                    f'border-left: 4px solid {c_color}; border-radius: 8px;">'
+                    f'<p style="margin: 0 0 6px 0; font-size: 13.5px; font-weight: bold; '
+                    f'color: {c_color}; letter-spacing: 0.03em;">{c_label}</p>'
+                    f'<p style="margin: 0; font-size: 14.5px; line-height: 1.85; color: #374151;">'
+                    f'{card_inner}</p></section>'
+                )
+            else:
+                quote_lines = [inline_format(raw) if raw else '' for raw in raw_quote_lines]
+                quote_inner = '<br/>'.join(quote_lines)
+                html_parts.append(
+                    f'<blockquote style="border-left: 5px solid {accent}; '
+                    f'padding: 14px 18px; margin: 20px 0; '
+                    f'background-color: {quote_bg}; '
+                    f'background: linear-gradient(135deg, {quote_bg} 0%, {quote_bg_end} 100%); '
+                    f'color: #555; border-radius: 0 8px 8px 0; '
+                    f'font-size: 14.5px; line-height: 1.9;">'
+                    f'{quote_inner}</blockquote>'
+                )
             continue
 
         # 无序列表与任务列表（支持顶层及一层缩进子列表，避开微信对 ul/li 的默认样式覆盖）
@@ -581,8 +634,9 @@ def md_to_wechat_html(
             ol_counter[0] = 0
             ol_sub_counter[0] = 0
 
-        # 代码块（显式声明 white-space: pre，防止粘贴进公众号编辑器后缩进塌缩）
+        # 代码块（Mac 极简三色圆点顶栏 + 语言标识 + white-space: pre 防粘贴缩进塌缩）
         if line.strip().startswith('```'):
+            code_lang = line.strip()[3:].strip().split()[0] if line.strip()[3:].strip() else ''
             code_lines = []
             i += 1
             while i < len(lines) and not lines[i].strip().startswith('```'):
@@ -591,17 +645,31 @@ def md_to_wechat_html(
             if i < len(lines):
                 i += 1  # 跳过结束 ```
             code_text = '\n'.join(code_lines)
+            lang_badge = (
+                f'<span style="font-size: 11px; color: #9399b2; '
+                f'font-family: Consolas, Monaco, monospace; text-transform: uppercase;">'
+                f'{escape_html(code_lang)}</span>'
+                if code_lang else ''
+            )
             html_parts.append(
-                f'<pre style="background: #1e1e2e; border-radius: 10px; '
-                f'padding: 16px 20px; margin: 20px 0; '
+                f'<section style="margin: 20px 0; border-radius: 10px; overflow: hidden; '
+                f'border: 1px solid #313244; box-shadow: 0 4px 12px rgba(0,0,0,0.15); '
+                f'background: #1e1e2e;">'
+                f'<section style="display: flex; align-items: center; justify-content: space-between; '
+                f'padding: 8px 14px; background: #181825; border-bottom: 1px solid #313244;">'
+                f'<span style="display: inline-flex; gap: 6px;">'
+                f'<span style="width: 10px; height: 10px; border-radius: 50%; background: #f38ba8; display: inline-block;"></span>'
+                f'<span style="width: 10px; height: 10px; border-radius: 50%; background: #f9e2af; display: inline-block;"></span>'
+                f'<span style="width: 10px; height: 10px; border-radius: 50%; background: #a6e3a1; display: inline-block;"></span>'
+                f'</span>{lang_badge}</section>'
+                f'<pre style="background: #1e1e2e; margin: 0; '
+                f'padding: 14px 18px 16px; '
                 f'font-size: 13px; font-family: Consolas, Monaco, \'Courier New\', monospace; '
                 f'line-height: 1.7; overflow-x: auto; white-space: pre; word-wrap: normal; '
-                f'-webkit-overflow-scrolling: touch; '
-                f'color: #cdd6f4; border: 1px solid #313244; '
-                f'box-shadow: 0 4px 12px rgba(0,0,0,0.15);">'
+                f'-webkit-overflow-scrolling: touch; color: #cdd6f4;">'
                 f'<code style="display: block; background: none; padding: 0; '
                 f'color: inherit; font-size: inherit; white-space: pre;">'
-                f'{escape_html(code_text)}</code></pre>'
+                f'{escape_html(code_text)}</code></pre></section>'
             )
             continue
 
@@ -758,6 +826,8 @@ _AI_CLICHES = (
     '你可能会问',
     '那么问题来了',
     '让我们一起来看看',
+    '今天给大家分享',
+    '本文将分为',
 )
 
 _COMPLIANCE_RED_LINES = (
@@ -779,6 +849,11 @@ _INTERNAL_LEAK_MARKERS = (
     '当前状态：需要补素材',
     '我不能写成可直接发布稿',
     '以下是文章骨架',
+    '此处放截图',
+    '此处补充截图',
+    '请手动补充截图',
+    '请手动添加截图',
+    '手动补项目截图',
 )
 
 
@@ -811,6 +886,22 @@ def _extract_section_lines(md_text: str, target_predicate) -> list:
         if collecting:
             collected.append(line)
     return collected
+
+
+def extract_cover_image(md_text: str, md_dir: Path = None) -> str:
+    """从交付稿的 `## 封面图`（或 `## 封面`）区块提取本地封面图片路径。"""
+    cover_lines = _extract_section_lines(md_text, lambda h: h in ('封面图', '封面'))
+    for line in cover_lines:
+        m = _MD_IMAGE_INLINE_RE.search(line.strip())
+        if not m:
+            continue
+        src = m.group(2).strip()
+        if src.startswith(('http://', 'https://')) or _UNSAFE_SCHEME_RE.match(src):
+            continue
+        if md_dir is not None and not Path(src).is_absolute():
+            return str((md_dir / src).resolve())
+        return src
+    return ''
 
 
 def audit_article(
@@ -901,6 +992,7 @@ def audit_article(
     long_code_blocks = 0
     wide_code_lines = 0
     suggestion_count = 0
+    callout_count = 0
     inline_image_count = 0
     consecutive_plain_paras = 0
     max_consecutive_plain_paras = 0
@@ -978,6 +1070,9 @@ def audit_article(
             continue
 
         if s.startswith('> ') or s == '>':
+            first_q = s[2:].strip() if s.startswith('> ') else ''
+            if re.match(r'^\[!(?:TIP|IMPORTANT|WARNING|NOTE)\]', first_q, re.IGNORECASE):
+                callout_count += 1
             consecutive_plain_paras = 0
             while idx < len(body_lines) and (body_lines[idx].strip().startswith('>') or body_lines[idx].strip() == '>'):
                 idx += 1
@@ -1035,6 +1130,10 @@ def audit_article(
         warnings.append(f"存在 {long_code_blocks} 处超过 15 行的长代码块，建议精简为 5–10 行核心片段")
     if wide_code_lines > 0:
         warnings.append(f"代码块存在 {wide_code_lines} 行超宽代码（> 100 字符），手机端会产生横向滚动")
+    if callout_count > 2:
+        warnings.append(
+            f"正文使用了 {callout_count} 处语义提示卡（>[!TIP] 等），超过 ≤ 2 处克制上限，过多易显说明书感"
+        )
 
     # 小标题 emoji 密度检查
     if headings_h2_h3:
@@ -1057,20 +1156,32 @@ def audit_article(
     if re.search(r'\[\^[^\]]+\]', clean_no_code):
         errors.append("正文包含 Markdown 脚注语法 `[^...]`，复制到公众号编辑器会丢失引用关系")
 
-    # 配图与发布前检查协同检查
+    # 配图、封面与发布前检查协同检查
     prepublish_lines = _extract_section_lines(md_text, lambda h: h == '发布前检查')
     prepublish_text = '\n'.join(prepublish_lines)
+    cover_section_lines = _extract_section_lines(md_text, lambda h: h in ('封面图', '封面'))
+    cover_path_in_doc = extract_cover_image(md_text, md_dir)
+    all_raw_suggestions = [
+        l.strip() for l in (cover_section_lines + body_with_suggestions.split('\n'))
+        if _is_image_suggestion_quote(l.strip())
+    ]
+    has_cover_suggestion = any('封面' in s for s in all_raw_suggestions)
+    is_full_delivery = bool(summary_section or candidate_items or cover_section_lines or prepublish_lines)
+
+    if cover_path_in_doc and md_dir is not None and not Path(cover_path_in_doc).is_file():
+        errors.append(f"“## 封面图”引用的本地封面文件不存在：{cover_path_in_doc}")
+    elif is_full_delivery and image_mode != 'text-only' and not cover_path_in_doc and not has_cover_suggestion:
+        warnings.append(
+            "未检测到封面图：完整图文模式必须按 cover-image.md 生成 2.35:1 封面图并写入“## 封面图”区块（不可被项目截图替代）"
+        )
+
     if inline_image_count == 0 and suggestion_count == 0 and image_mode != 'text-only':
         warnings.append("正文既无内嵌图片也无【配图建议】（完整图文稿至少需 1 张有信息价值的正文图）")
-    if suggestion_count > 0:
-        if pre_missing := (prepublish_lines and not any(k in prepublish_text for k in ('图', '封面'))):
-            warnings.append("正文含未生成的【配图建议】，但“发布前检查”未注明图片尚未生成")
+    if suggestion_count > 0 or has_cover_suggestion:
+        if prepublish_lines and not any(k in prepublish_text for k in ('图', '封面')):
+            warnings.append("成稿含未生成的【配图建议】，但“发布前检查”未注明图片尚未生成")
         if brand_cfg.get('use_orange_cat_ip', True):
-            raw_suggestions = [
-                l.strip() for l in body_with_suggestions.split('\n')
-                if _is_image_suggestion_quote(l.strip())
-            ]
-            for sug in raw_suggestions:
+            for sug in all_raw_suggestions:
                 if '封面' in sug and ('橘猫' not in sug or '固定 IP' not in sug):
                     warnings.append("纯文字降级的封面【配图建议】应明确写明“不使用橘猫或固定 IP”")
 
@@ -1079,6 +1190,17 @@ def audit_article(
         _, missing_imgs = _collect_body_local_images(md_text, md_dir)
         for miss in missing_imgs:
             warnings.append(f"正文引用的本地图片不存在：{miss}")
+
+    # 工单/技术文档表单腔检查（防止写成 Jira 故障单或 README 参数表）
+    tech_doc_labels = ('触发场景', '看到的现象', '根本原因', '实际处理', '验证结果', '前置条件')
+    hit_doc_labels = [
+        lbl for lbl in tech_doc_labels
+        if re.search(rf'\*\*{lbl}[：:]?\*\*', clean_no_code)
+    ]
+    if len(hit_doc_labels) >= 2:
+        warnings.append(
+            f"正文包含工单/技术文档式表单标签（{'、'.join(hit_doc_labels)}），建议改为自然叙事口吻，避免像写技术文档"
+        )
 
     # 去 AI 味与平台合规扫描（排除代码块、引用块和引号内反例）
     prose_lines = [
@@ -1555,7 +1677,7 @@ def upload_local_images(
             if h2 in _TRAILING_METADATA_HEADINGS:
                 in_trailing_meta = True
             elif h2:
-                in_leading_delivery = h2 in ('使用假设', '摘要') or h2.startswith('备选标题')
+                in_leading_delivery = h2 in ('使用假设', '摘要', '封面图', '封面') or h2.startswith('备选标题')
 
         if in_code_block or in_leading_delivery or in_trailing_meta:
             out_lines.append(line)
@@ -1676,7 +1798,7 @@ def load_config(
             try:
                 with open(path, 'r', encoding='utf-8') as f:
                     config = json.load(f)
-                print(f"[INFO] 读取配置：{path}")
+                print(f"[INFO] 读取配置：{path}", file=sys.stderr)
                 validate_config(config)
                 return config
             except json.JSONDecodeError as e:
@@ -1733,10 +1855,13 @@ def extract_digest(
             continue
         if _MD_IMAGE_LINE_RE.match(stripped):
             continue
+        if stripped == '>':
+            continue
         if stripped.startswith('> '):
             inner = stripped[2:].strip()
             if inner.startswith('【配图建议'):
                 continue
+            inner = re.sub(r'^\[!(?:TIP|IMPORTANT|WARNING|NOTE)\]\s*', '', inner, flags=re.IGNORECASE)
             stripped = inner
         if not stripped:
             continue
@@ -1964,6 +2089,10 @@ def publish_article(
     )
     signature = author_cfg.get('signature', '') if isinstance(author_cfg.get('signature'), str) else ''
     configured_thumb_id = (thumb_media_id or wechat_cfg.get('default_thumb_media_id') or '').strip()
+    if not cover_image and not configured_thumb_id:
+        auto_cover = extract_cover_image(md_text, md_path.parent)
+        if auto_cover:
+            cover_image = auto_cover
 
     # 预渲染 HTML 并执行字段硬限制预检（上传图片前尽早暴露错误）
     preview_html = md_to_wechat_html(
@@ -2099,6 +2228,19 @@ def _safe_js_json(value: str) -> str:
     return json.dumps(value, ensure_ascii=False).replace('</', '<\\/')
 
 
+def extract_cover_src_for_preview(md_text: str) -> str:
+    """提取 `## 封面图` 区块中的原始图片引用路径（支持相对路径或 http(s) URL，供本地 HTML 预览展示）。"""
+    cover_lines = _extract_section_lines(md_text, lambda h: h in ('封面图', '封面'))
+    for line in cover_lines:
+        m = _MD_IMAGE_INLINE_RE.search(line.strip())
+        if not m:
+            continue
+        src = m.group(2).strip()
+        if not _UNSAFE_SCHEME_RE.match(src):
+            return src
+    return ''
+
+
 def build_preview_html(
     title: str,
     article_html: str,
@@ -2107,16 +2249,37 @@ def build_preview_html(
     stats: dict = None,
     theme: str = 'warm',
     audit: dict = None,
+    cover_src: str = '',
+    author: str = '',
 ) -> str:
-    """构建带手机/桌面预览切换、字数统计、完稿体检摘要和一键复制能力的本地 HTML 预览页。"""
+    """构建带封面+标题头部预览、手机/桌面切换、体检摘要和一键纯正文复制的本地 HTML 预览页。"""
     safe_primary = sanitize_color(primary_color, '#F4845F')
     safe_title = escape_html(title) or '未命名文章'
+    safe_author = escape_html(author) if author else ''
+    safe_cover = escape_html(cover_src) if cover_src and not _UNSAFE_SCHEME_RE.match(cover_src) else ''
     article_html_json = _safe_js_json(article_html)
     title_json = _safe_js_json(title or '')
     digest_json = _safe_js_json(digest or '')
     stats = stats or {}
     word_count = stats.get('word_count')
     read_minutes = stats.get('read_minutes')
+
+    cover_preview_html = ''
+    if safe_cover:
+        cover_preview_html = (
+            f'<div class="wx-cover-wrap">'
+            f'<img class="wx-cover-img" src="{safe_cover}" alt="文章封面预览" />'
+            f'<span class="wx-cover-badge">封面预览（2.35:1）· 复制正文时自动排除</span>'
+            f'</div>'
+        )
+
+    meta_items = []
+    if safe_author:
+        meta_items.append(f'<span class="wx-author">{safe_author}</span>')
+    if read_minutes is not None:
+        meta_items.append(f'<span>预计阅读 {read_minutes} 分钟</span>')
+    meta_items.append('<span class="wx-preview-only-hint">标题与封面仅供预览，一键复制只含纯正文</span>')
+    meta_line_html = '<div class="wx-meta">' + ''.join(meta_items) + '</div>'
 
     stats_block = ''
     if word_count is not None:
@@ -2193,6 +2356,64 @@ def build_preview_html(
     padding: 24px 16px 48px;
     border-radius: 28px;
     border: 8px solid #1f2937;
+  }}
+  /* ── 公众号头部预览区（不进入剪贴板） ── */
+  #preview-header {{
+    margin-bottom: 26px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid #f0f0f0;
+  }}
+  .wx-cover-wrap {{
+    position: relative;
+    margin: -8px 0 20px;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #f5f5f5;
+    aspect-ratio: 2.35 / 1;
+  }}
+  .wx-cover-img {{
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }}
+  .wx-cover-badge {{
+    position: absolute;
+    right: 10px;
+    bottom: 8px;
+    background: rgba(17, 24, 39, 0.68);
+    color: #fff;
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    backdrop-filter: blur(4px);
+  }}
+  .wx-title {{
+    margin: 0 0 12px 0;
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: #191919;
+    letter-spacing: 0.01em;
+  }}
+  #preview.mobile-view .wx-title {{
+    font-size: 20px;
+  }}
+  .wx-meta {{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    color: rgba(0, 0, 0, 0.45);
+  }}
+  .wx-author {{
+    color: #576b95;
+    font-weight: 500;
+  }}
+  .wx-preview-only-hint {{
+    font-size: 11.5px;
+    color: #9ca3af;
   }}
   /* ── 右侧操作面板 ── */
   #sidebar {{
@@ -2344,10 +2565,17 @@ def build_preview_html(
 </head>
 <body>
 
-<!-- 左侧文章预览 -->
+<!-- 左侧文章预览（头部含封面与标题预览，#article-body 为纯正文区） -->
 <div id="preview-wrap">
   <div id="preview">
-    {article_html}
+    <header id="preview-header">
+      {cover_preview_html}
+      <h1 class="wx-title">{safe_title}</h1>
+      {meta_line_html}
+    </header>
+    <div id="article-body">
+      {article_html}
+    </div>
   </div>
 </div>
 
@@ -2479,8 +2707,8 @@ async function copyArticle() {{
     if (navigator.clipboard && window.ClipboardItem) {{
       try {{
         const htmlBlob = new Blob([ARTICLE_HTML], {{ type: 'text/html' }});
-        const previewEl = document.getElementById('preview');
-        const plainBlob = new Blob([previewEl ? previewEl.innerText : ''], {{ type: 'text/plain' }});
+        const bodyEl = document.getElementById('article-body');
+        const plainBlob = new Blob([bodyEl ? bodyEl.innerText : ''], {{ type: 'text/plain' }});
         await navigator.clipboard.write([new ClipboardItem({{
           'text/html': htmlBlob,
           'text/plain': plainBlob,
@@ -2523,13 +2751,15 @@ def main():
     parser.add_argument('--author', help='作者名（可选，覆盖配置）')
     parser.add_argument('--digest', help='摘要（可选，默认自动提取）')
     parser.add_argument('--theme', choices=tuple(HTML_THEMES.keys()),
-                        help='HTML 排版主题（warm / minimal / tech）')
+                        help='HTML 排版主题（warm / minimal / tech / editorial）')
     parser.add_argument('--no-link-footnotes', action='store_true',
                         help='禁用外部链接自动转为文末编号脚注')
     parser.add_argument('--upload-remote-images', action='store_true',
                         help='发布时自动下载非微信图床的公网远程图片并转存到微信 CDN')
     parser.add_argument('--check', action='store_true',
                         help='执行 Skill 成稿质量、去 AI 味、排版与平台合规门控检查')
+    parser.add_argument('--json', dest='json_output', action='store_true',
+                        help='以 JSON 机读格式输出 --check 或 --dry-run 报告（方便 Agent 解析）')
     parser.add_argument('--html-only', action='store_true',
                         help='只输出 HTML 预览页，不上传到公众号')
     parser.add_argument('--dry-run', action='store_true',
@@ -2556,6 +2786,11 @@ def main():
             sys.exit(1)
         md_text = md_path.read_text(encoding='utf-8')
         report = audit_article(md_text, config=config, md_dir=md_path.parent)
+        if args.json_output:
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            if report['errors']:
+                sys.exit(1)
+            return
         m = report['metrics']
         print("\n" + "=" * 50)
         print("  Skill 成稿质量、排版与合规门控报告")
@@ -2603,6 +2838,21 @@ def main():
         preview_digest = _resolve_digest(md_text, preview_cfg, output_cfg, args.digest)
         stats = compute_article_stats(md_text)
         audit = audit_article(md_text, config=config, md_dir=md_path.parent)
+        preview_author = (
+            args.author
+            if args.author is not None
+            else (wechat_cfg.get('default_author') or author_cfg.get('name', ''))
+        )
+        preview_cover_src = ''
+        if args.cover:
+            cover_p = Path(args.cover).expanduser()
+            if cover_p.exists():
+                try:
+                    preview_cover_src = os.path.relpath(cover_p.resolve(), md_path.resolve().parent)
+                except ValueError:
+                    preview_cover_src = cover_p.resolve().as_uri()
+        if not preview_cover_src:
+            preview_cover_src = extract_cover_src_for_preview(md_text)
 
         full_page = build_preview_html(
             title,
@@ -2612,6 +2862,8 @@ def main():
             stats=stats,
             theme=resolved_theme['name'],
             audit=audit,
+            cover_src=preview_cover_src,
+            author=preview_author,
         )
         out_path = md_path.with_suffix('.html')
         out_path.write_text(full_page, encoding='utf-8')
@@ -2633,6 +2885,11 @@ def main():
             dry_run=args.dry_run,
         )
         if args.dry_run:
+            if args.json_output:
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                if result['validation']['errors'] or result['audit']['errors']:
+                    sys.exit(1)
+                return
             v = result['validation']
             audit = result['audit']
             stats = result['stats']

@@ -1,8 +1,8 @@
 # WeChat Insight Skill
 
-面向支持本地 Skills 的智能体环境，将主题、项目资料、技术文档和博客整理成可发布的微信公众号图文稿。本项目不依赖特定 IDE 或智能体客户端。
+直接让通用大模型写微信公众号文章，经常撞上四件事：缺乏核实随手编数据、满篇 AI 套话像工作汇报、技术资料改写变成压缩版 README、粘贴进公众号后台样式全乱。
 
-它覆盖写前定向研究、证据核验、推荐安全门、标题筛选、移动端排版、动态封面、正文配图、HTML 转换和公众号草稿箱发布。
+本项目为解决这些问题而生：面向支持本地 Skills 的智能体环境，将零散主题、项目代码、技术文档和博客打磨成证据可溯、适合手机扫读、可直接进微信公众号草稿箱的完整图文稿（不依赖特定 IDE 或智能体客户端），覆盖写前定向研究、证据核验、推荐安全门、标题筛选、移动端排版、动态封面、正文配图、HTML 转换与发布表现复盘。
 
 > 微信没有公开完整的推荐算法。本项目优化选题匹配、点击理由、阅读体验和真实反馈，但不承诺文章一定获得推荐。
 
@@ -34,7 +34,7 @@
 - **推荐友好包装**：联动标题、摘要、封面、首屏、正文节奏和 CTA，并使用同账号可比历史表现形成弱证据。
 - **推荐安全与漏斗复盘**：依据微信规则中心公开口径拦截标题党、诱导互动、刷量互导、原创滥用和题文不符；按展示、点击、首屏、阅读完成、收藏转发、互动和负反馈定位可改环节，不声称掌握官方推荐公式。
 - **移动端排版**：处理短段落、标题层级、重点句、列表、引用、图片、代码和复杂表格降级。
-- **内容驱动图片**：封面根据当前文章动态生成；正文图片只在提高理解、记忆或可信度时生成。
+- **内容驱动图片与项目运行截图补充**：封面图（2.35:1）与 AI 正文配图（手绘风/可选橘猫 IP）规则完整保留；介绍具体项目时，优先用 `tools/capture_screenshot.py` 全自动补充项目**运行起来的页面截图**（自动截不到时直接静默跳过，绝不要求用户手动补截图）。
 - **多轮修改**：局部反馈只修改相关内容，并回扫标题、摘要、正文、图片和 CTA 的一致性。
 - **完整交付**：保存 Markdown，并可按需转换 HTML 或发布到微信公众号草稿箱。
 
@@ -135,9 +135,10 @@ python3 tools/publish_to_wechat.py examples/demo-article.md --html-only
 1. 使用假设
 2. 3 个备选标题，并标记 1 个推荐标题
 3. 40-80 字公众号摘要
-4. 完整正文，包含小标题、重点、图片和单一 CTA
-5. 1-2 条朋友圈或社群转发文案
-6. 只列真实待办的发布前检查
+4. 封面图（完整图文模式下必出，转 HTML 自动剥离、发草稿自动读取）
+5. 完整正文，包含小标题、重点、AI 正文图、可选自动采集的项目运行页面截图和单一 CTA
+6. 1-2 条朋友圈或社群转发文案
+7. 只列真实待办的发布前检查
 
 修改完整文章时会追加“本次修改说明”。素材不足以支撑可发布状态时，Skill 会补充证据、提出最少量问题，或明确降级为方法论草稿，不把推测包装成事实。
 
@@ -183,7 +184,7 @@ cp config.example.json .wechat-writer-config.json
 | 作者 | `name`, `bio`, `signature`, `tone`, `fixed_cta`, `voice_samples` | 作者信息、文末签名档、默认调性、固定 CTA 与个人风格参考样本 |
 | 定位 | `primary_audience`, `content_pillars`, `reader_problems`, `avoid_topics` | 账号长期读者、栏目和选题边界 |
 | 公众号 | `app_id`, `app_secret`, `default_author`, `default_digest_source`, `default_thumb_media_id`, `need_open_comment`, `only_fans_can_comment` | 发布凭证、默认作者、摘要来源、默认封面永久素材 ID 和评论设置 |
-| 品牌 | `primary_color`, `secondary_color`, `html_theme`, `cover_style`, `use_orange_cat_ip` | 正文色板、HTML 主题（`warm`/`minimal`/`tech`）、封面兜底方向和正文 IP 设置 |
+| 品牌 | `primary_color`, `secondary_color`, `html_theme`, `cover_style`, `use_orange_cat_ip` | 正文色板、HTML 主题（`warm`/`minimal`/`tech`/`editorial`）、封面兜底方向和正文 IP 设置 |
 | 输出 | `title_count`, `digest_min_length`, `digest_max_length`, `forward_copy_count`, `image_mode` | 标题、摘要、转发文案和图片模式 |
 | 表现 | `history_file`, `lookback_count` | 历史表现文件和回看数量 |
 
@@ -208,9 +209,9 @@ python3 tools/publish_to_wechat.py article.md --html-only --theme tech
 python3 tools/publish_to_wechat.py article.md --dry-run
 ```
 
-`--check` 会执行确定性成稿质量、去 AI 味、移动端排版与微信合规门控检查。`--html-only` 会在 Markdown 同目录生成同名 `.html` 预览页（支持桌面 680px / 手机 375px 视图切换、字数统计、完稿体检提示与一键复制正文/标题/摘要）。转换时会移除“使用假设”“备选标题”“摘要”“正文”包装标题与纯文字降级的 `> 【配图建议】` 指导块，并截掉“转发文案”“发布前检查”“本次修改说明”及其后的交付信息，只保留可发布正文；非微信域名的外部链接默认自动转为文末编号脚注（可通过 `--no-link-footnotes` 关闭）。
+`--check` 会执行确定性成稿质量、去 AI 味、移动端排版与微信合规门控检查。`--html-only` 会在 Markdown 同目录生成同名 `.html` 预览页（顶部直观显示封面图与文章标题，支持桌面 680px / 手机 375px 视图切换、字数统计与完稿体检提示；点击「一键复制正文」时自动排除标题和封面，只把干净正文写入剪贴板）。转换时会移除“使用假设”“备选标题”“摘要”“封面图”“正文”包装标题与纯文字降级的 `> 【配图建议】` 指导块，并截掉“转发文案”“发布前检查”“本次修改说明”及其后的交付信息；非微信域名的外部链接默认自动转为文末编号脚注（可通过 `--no-link-footnotes` 关闭）。
 
-转换器支持二/三/四级标题、粗体、斜体、删除线、行内代码、代码块、引用、列表、任务列表、图片、链接、分隔线，并对残留 Markdown 表格提供横向可滚兼容兜底（公众号手机阅读仍建议优先改为列表或配图）。
+转换器支持二/三/四级标题、粗体、斜体、删除线、重点高亮（`==文字==`）、行内代码、Mac 风格顶栏代码块、普通引用与 GFM 语义提示卡（`> [!TIP]` / `[!IMPORTANT]` / `[!WARNING]` / `[!NOTE]`）、列表、任务列表、图片、链接、分隔线，并对残留 Markdown 表格提供横向可滚兼容兜底（公众号手机阅读仍建议优先改为列表或配图）；`--check` 和 `--dry-run` 均支持 `--json` 机读输出。
 
 ### 发布到草稿箱
 
@@ -291,9 +292,11 @@ python3 tools/record_performance.py --summary
 | [`references/flowchart-style.md`](./references/flowchart-style.md) | 流程、架构、原理和对比图规则 |
 | [`references/iteration-mode.md`](./references/iteration-mode.md) | 多轮修改和一致性回扫规则 |
 | [`references/wechat-publish.md`](./references/wechat-publish.md) | HTML 转换和公众号发布规则 |
-| [`tools/publish_to_wechat.py`](./tools/publish_to_wechat.py) | 无第三方依赖的 Markdown 转换、预检、图片压缩与发布脚本 |
+| [`tools/publish_to_wechat.py`](./tools/publish_to_wechat.py) | 无第三方依赖的 Markdown 转换、成稿门控、图片压缩与发布脚本 |
+| [`tools/capture_screenshot.py`](./tools/capture_screenshot.py) | 零强制依赖的项目界面与 CLI 实测终端自动截图脚本（失败静默跳过） |
 | [`tools/record_performance.py`](./tools/record_performance.py) | 无第三方依赖的发布表现录入与漏斗诊断脚本 |
 | [`tests/test_publish_to_wechat.py`](./tests/test_publish_to_wechat.py) | 发布脚本与成稿门控回归测试 |
+| [`tests/test_capture_screenshot.py`](./tests/test_capture_screenshot.py) | 自动项目截图脱敏、校验与端到端生成测试 |
 | [`tests/test_record_performance.py`](./tests/test_record_performance.py) | 发布表现复盘脚本回归测试 |
 | [`tests/test_skill_integrity.py`](./tests/test_skill_integrity.py) | Skill 元数据、全仓相对链接与示例成稿一致性测试 |
 | [`examples/demo-article.md`](./examples/demo-article.md) | 完整文章输出示例 |

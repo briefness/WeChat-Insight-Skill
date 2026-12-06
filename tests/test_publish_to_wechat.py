@@ -618,6 +618,130 @@ def hello():
         self.assertIn("对立/递进", joined_warnings)
         self.assertIn("连续纯文字达 5 段", joined_warnings)
 
+    def test_cover_section_auto_resolves_for_publish_and_strips_from_body_html(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            cover_path = Path(tmp_dir) / "cover.png"
+            publish_to_wechat.generate_blank_cover_png(cover_path, width=200, height=100)
+            article_path = Path(tmp_dir) / "article.md"
+            md_content = (
+                "# 带封面区块测试\n\n## 摘要\n\n这是一段长度刚好的文章摘要内容，说明为什么做这个项目以及最终带来了什么变化。\n\n"
+                "## 封面图\n\n![封面：示意图](cover.png)\n\n"
+                "## 正文\n\n这是真正要进公众号正文的内容。\n"
+            )
+            article_path.write_text(md_content, encoding="utf-8")
+
+            html = publish_to_wechat.md_to_wechat_html(md_content)
+            self.assertNotIn("cover.png", html)
+            self.assertIn("真正要进公众号正文的内容", html)
+
+            api = MagicMock()
+            api.upload_cover_image.return_value = "real-cover-media-id"
+            api.create_draft.return_value = "draft-789"
+
+            with patch.object(publish_to_wechat, "WechatAPI", return_value=api), \
+                 patch.object(publish_to_wechat, "append_history"), \
+                 patch.dict(os.environ, {"WECHAT_APP_ID": "app-id", "WECHAT_APP_SECRET": "secret"}):
+                result = publish_to_wechat.publish_article(str(article_path))
+
+            api.upload_cover_image.assert_called_once_with(str(cover_path.resolve()))
+            self.assertTrue(result["has_cover"])
+
+    def test_audit_flags_missing_cover_tech_doc_form_labels_and_manual_screenshot_nag(self):
+        doc_like_md = """# 技术文档风反例
+
+## 摘要
+
+这是一段用来测试遗漏封面图以及工单表单标签与手动补图话术的完整交付摘要内容。
+
+## 正文
+
+**触发场景：** 用户点击按钮。
+
+**根本原因：** 状态未重置。
+
+请手动补充截图放到这里。
+
+![配图](ok.png)
+"""
+        report = publish_to_wechat.audit_article(doc_like_md)
+        joined_errors = "\n".join(report["errors"])
+        joined_warnings = "\n".join(report["warnings"])
+
+        self.assertIn("请手动补充截图", joined_errors)
+        self.assertIn("未检测到封面图", joined_warnings)
+        self.assertIn("工单/技术文档式表单标签", joined_warnings)
+
+    def test_renders_gfm_callouts_highlight_mac_code_header_and_editorial_theme(self):
+        markdown = """# 开源借鉴特性测试
+
+正文包含 ==核心记忆点== 的轻高亮。
+
+> [!TIP]
+> 手机长文最多放 1–2 处提示卡即可。
+
+> [!WARNING]
+> 别忘了先在本地跑 `--check`。
+
+```python
+print("ok")
+```
+"""
+        html = publish_to_wechat.md_to_wechat_html(markdown, theme="editorial")
+        digest = publish_to_wechat.extract_digest(markdown, source="first_paragraph")
+
+        self.assertIn("<mark ", html)
+        self.assertIn("#CCFBF1", html)
+        self.assertIn("核心记忆点</mark>", html)
+        self.assertNotIn("==", digest)
+        self.assertIn("实用建议</p>", html)
+        self.assertIn("避坑提醒</p>", html)
+        self.assertIn("border-left: 4px solid #0F766E;", html)
+        self.assertIn(">python</span>", html)
+        self.assertIn("#f38ba8", html)
+
+    def test_callout_marker_stripped_from_digest_and_excess_callouts_warned(self):
+        md = """# 提示卡边界测试
+
+## 正文
+
+> [!TIP]
+> 第一条核心建议文字不应在摘要里带出方括号标签。
+
+> [!NOTE]
+> 第二条提示。
+
+> [!WARNING]
+> 第三条提示，触发过多提醒。
+
+![配图](ok.png)
+"""
+        digest = publish_to_wechat.extract_digest(md, source="first_paragraph")
+        report = publish_to_wechat.audit_article(md)
+
+        self.assertNotIn("[!TIP]", digest)
+        self.assertTrue(digest.startswith("第一条核心建议文字"))
+        self.assertTrue(any("语义提示卡" in w for w in report["warnings"]))
+
+    def test_preview_html_shows_cover_and_title_visually_while_keeping_copied_body_pure(self):
+        md = "# 视觉预览标题\n\n## 封面图\n\n![封面](assets/cover.png)\n\n## 正文\n\n纯正文第一段。\n"
+        article_html = publish_to_wechat.md_to_wechat_html(md)
+        cover_src = publish_to_wechat.extract_cover_src_for_preview(md)
+        page = publish_to_wechat.build_preview_html(
+            "视觉预览标题",
+            article_html,
+            cover_src=cover_src,
+            author="Lucas",
+        )
+
+        # 预览页可见区域包含封面、标题与作者
+        self.assertIn('<img class="wx-cover-img" src="assets/cover.png"', page)
+        self.assertIn('<h1 class="wx-title">视觉预览标题</h1>', page)
+        self.assertIn('<span class="wx-author">Lucas</span>', page)
+        # 剪贴板复制用的 ARTICLE_HTML 与纯文本提取均只针对纯正文区
+        self.assertNotIn("assets/cover.png", article_html)
+        self.assertNotIn("视觉预览标题", article_html)
+        self.assertIn("document.getElementById('article-body')", page)
+
 
 if __name__ == "__main__":
     unittest.main()
