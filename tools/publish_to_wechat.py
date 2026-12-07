@@ -843,6 +843,26 @@ _COMPLIANCE_RED_LINES = (
     '稳赚不赔',
 )
 
+_FENCE_SITTING_PHRASES = (
+    '各有优劣',
+    '按需选择',
+    '见仁见智',
+    '仅供参考',
+    '结合自身实际情况',
+    '双刃剑',
+)
+
+_PUBLIC_POOL_THROTTLE_MARKERS = (
+    '加我微信',
+    '添加微信',
+    '微信号：',
+    '微信号:',
+    '扫码进群',
+    '扫码加群',
+    '私信领',
+    '后台回复领',
+)
+
 _INTERNAL_LEAK_MARKERS = (
     '[GLOBAL STYLE',
     'WeChat-Insight-Skill]',
@@ -1217,6 +1237,42 @@ def audit_article(
     if hit_cliches:
         warnings.append(f"检测到 AI 腔/套话词汇：{', '.join(hit_cliches)}（建议按去 AI 味规则直白改写）")
 
+    hit_fence = [w for w in _FENCE_SITTING_PHRASES if w in prose_masked]
+    if hit_fence:
+        warnings.append(
+            f"检测到 AI 端水套话：{', '.join(hit_fence)}（建议直接给出有前提的真实取舍与好恶，不要和稀泥）"
+        )
+
+    hit_throttle = [w for w in _PUBLIC_POOL_THROTTLE_MARKERS if w in prose_masked]
+    if hit_throttle:
+        warnings.append(
+            f"检测到疑似导流高危词（{', '.join(hit_throttle)}）：易被微信剔除出公域推荐池，建议改放公众号菜单或自动回复"
+        )
+
+    # 句长毛刺感检查（防止整篇都是 25~45 字的 AI 等距长句、毫无短句呼吸）
+    narrative_lines = [
+        strip_inline_markdown(l.strip())
+        for l in prose_lines
+        if l.strip()
+        and not l.strip().startswith('#')
+        and not re.match(r'^(?:[-*+]|\d+\.)\s+', l.strip())
+        and l.strip() not in ('---', '***', '___')
+    ]
+    sentences = [
+        seg.strip()
+        for line_txt in narrative_lines
+        for seg in re.split(r'[。！？!?]+', line_txt)
+        if len(seg.strip()) >= 2
+    ]
+    if len(sentences) >= 12:
+        short_sentences = [s for s in sentences if len(s) <= 14]
+        avg_sent_len = sum(len(s) for s in sentences) / len(sentences)
+        if len(short_sentences) == 0 or avg_sent_len > 38:
+            warnings.append(
+                f"正文句式过于匀称绵长（平均句长 {avg_sent_len:.0f} 字，缺少 ≤14 字短句停顿），"
+                f"建议在长句后穿插 5–12 字短句制造真人说话的呼吸感"
+            )
+
     em_dash_count = clean_no_code.count('——')
     if em_dash_count > 3:
         warnings.append(f"全文破折号“——”共 {em_dash_count} 处，超过 ≤ 3 处硬上限")
@@ -1234,6 +1290,12 @@ def audit_article(
         warnings.append("正文包含 Markdown 表格：建议改为分组列表或对比图，或确认手机端横向滚动体验")
 
     stats = compute_article_stats(md_text)
+    max_rec_words = output_cfg.get('max_recommended_words', 2500)
+    if isinstance(max_rec_words, int) and max_rec_words > 0 and stats['word_count'] > max_rec_words:
+        warnings.append(
+            f"正文字数偏长（约 {stats['word_count']} 字，建议上限 {max_rec_words} 字）："
+            f"微信公域冷启动首看完读率（日常稿黄金区间 1000–1800 字），非深度长复盘建议砍掉旁支"
+        )
     return {
         'errors': errors,
         'warnings': warnings,

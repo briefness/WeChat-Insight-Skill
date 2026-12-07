@@ -742,6 +742,28 @@ print("ok")
         self.assertNotIn("视觉预览标题", article_html)
         self.assertIn("document.getElementById('article-body')", page)
 
+    def test_audit_flags_fence_sitting_public_pool_throttling_monotonous_sentences_and_overlength(self):
+        long_even_sentences = "。".join(
+            f"第{i}句是一段长度几乎完全相同且没有任何短句停顿的机械技术说明文字用来模拟机器生成语感"
+            for i in range(1, 16)
+        ) + "。"
+        md = (
+            "# 公域与真人感门控测试\n\n## 正文\n\n"
+            f"{long_even_sentences}\n\n"
+            "总体来说这两种方案各有优劣，建议大家按需选择，需要源码请扫码进群或者加我微信领取。\n\n"
+            "![配图](ok.png)\n"
+        )
+        report = publish_to_wechat.audit_article(
+            md,
+            config={"output": {"max_recommended_words": 200}},
+        )
+        joined = "\n".join(report["warnings"])
+
+        self.assertIn("端水套话", joined)
+        self.assertIn("疑似导流高危词", joined)
+        self.assertIn("句式过于匀称绵长", joined)
+        self.assertIn("正文字数偏长", joined)
+
 
 if __name__ == "__main__":
     unittest.main()

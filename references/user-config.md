@@ -67,6 +67,7 @@
 | `title_count` | number | `3` | 备选标题数量（3-5），默认覆盖明确收益、认知冲突和身份共鸣三种传播假设 |
 | `digest_min_length` | number | `40` | 摘要最小字数 |
 | `digest_max_length` | number | `80` | 摘要最大字数 |
+| `max_recommended_words` | number | `2500` | 公域完读率建议正文字数上限（日常稿建议 1000–1800 字，超出时 `--check` 提示精简） |
 | `forward_copy_count` | number | `2` | 转发文案数量（1-3） |
 | `image_mode` | string | `"auto"` | 配图模式：`auto` / `full` / `text-only` |
 

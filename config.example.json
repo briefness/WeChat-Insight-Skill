@@ -33,6 +33,7 @@
     "title_count": 3,
     "digest_min_length": 40,
     "digest_max_length": 80,
+    "max_recommended_words": 2500,
     "forward_copy_count": 2,
     "image_mode": "auto"
   },
