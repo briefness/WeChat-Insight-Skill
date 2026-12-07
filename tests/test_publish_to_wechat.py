@@ -764,6 +764,25 @@ print("ok")
         self.assertIn("句式过于匀称绵长", joined)
         self.assertIn("正文字数偏长", joined)
 
+    def test_audit_warns_on_bland_report_style_and_overlong_titles(self):
+        bland_md = (
+            "# 关于公众号写作自动化系统的实践与总结\n\n"
+            "## 封面图\n\n![封面](ok.png)\n\n"
+            "## 正文\n\n短句收束。这里是一段正常推进的实战叙述内容，专门验证平淡汇报腔标题门控。\n\n"
+            "![配图](body.png)\n"
+        )
+        bland_report = publish_to_wechat.audit_article(bland_md)
+        self.assertTrue(any("标题偏平淡汇报腔" in w for w in bland_report["warnings"]))
+
+        long_md = (
+            "# 我在过去三个月里是如何一步一步把公众号自动排版与多图生成工作流搭建起来的\n\n"
+            "## 封面图\n\n![封面](ok.png)\n\n"
+            "## 正文\n\n短句收束。这里是一段正常推进的实战叙述内容，专门验证手机信息流超长标题门控。\n\n"
+            "![配图](body.png)\n"
+        )
+        long_report = publish_to_wechat.audit_article(long_md)
+        self.assertTrue(any("标题偏长" in w for w in long_report["warnings"]))
+
 
 if __name__ == "__main__":
     unittest.main()

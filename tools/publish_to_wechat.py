@@ -863,6 +863,13 @@ _PUBLIC_POOL_THROTTLE_MARKERS = (
     '后台回复领',
 )
 
+_BLAND_TITLE_PATTERNS = (
+    r'^关于.+的(?:思考|探讨|总结|实践|复盘)',
+    r'^(?:浅谈|初探|试论|漫谈|聊聊|谈谈)\s*\S+',
+    r'(?:实践与总结|设计与实现|总结与思考|技术总结|经验分享)$',
+    r'^我做了一个',
+)
+
 _INTERNAL_LEAK_MARKERS = (
     '[GLOBAL STYLE',
     'WeChat-Insight-Skill]',
@@ -949,6 +956,15 @@ def audit_article(
         errors.append("缺少首行一级标题（`# <推荐标题>`）")
     elif len(title) > 64:
         errors.append(f"一级标题超出微信 64 字上限（当前 {len(title)} 字）")
+    else:
+        if len(title) > 30:
+            warnings.append(
+                f"标题偏长（当前 {len(title)} 字）：手机信息流黄金长度为 16–26 字（前 14 字定点击），过长易折三行削弱吸引力"
+            )
+        if any(re.search(pat, title) for pat in _BLAND_TITLE_PATTERNS):
+            warnings.append(
+                f"标题偏平淡汇报腔（《{title}》）：建议改用反直觉结果、扎心痛点提问或具体动作反差，把核心钩子顶到前 14 字"
+            )
 
     # 1. 内部提示词/质检话术残留检查（代码块外）
     non_code_all = re.sub(r'```[\s\S]*?```', '', md_text)
